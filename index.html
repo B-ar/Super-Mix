@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="pt-BR">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Super Mix - Carrinho de Compras</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+        body {
+            box-sizing: border-box;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+        }
+        
+        .product-card {
+            transition: all 0.3s ease;
+        }
+        
+        .product-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+        
+        .cart-animation {
+            animation: bounce 0.5s ease;
+        }
+        
+        @keyframes bounce {
+            0%, 20%, 60%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            80% { transform: translateY(-5px); }
+        }
+        
+        .loading-spinner {
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #ff6b6b;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #10b981;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            z-index: 1000;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .toast.show {
+            transform: translateX(0);
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+        }
+        
+        .modal.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="min-h-full bg-gray-50"><!-- Toast Notification -->
+  <div id="toast" class="toast"></div><!-- Price Edit Modal -->
+  <div id="price-modal" class="modal">
+   <div class="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
+    <h3 class="text-xl font-bold mb-4">Editar Preço</h3>
+    <div class="mb-4"><label class="block text-sm font-medium mb-2">Produto:</label>
+     <p id="edit-product-name" class="text-gray-700"></p>
+    </div>
+    <div class="mb-4"><label for="edit-price" class="block text-sm font-medium mb-2">Preço (R$):</label> <input type="number" id="edit-price" step="0.01" min="0" class="w-full p-2 border rounded-lg">
+    </div>
+    <div class="flex gap-2"><button id="save-price" class="flex-1 bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-lg"> Salvar </button> <button id="cancel-edit" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded-lg"> Cancelar </button>
+    </div>
+   </div>
+  </div><!-- Payment Modal -->
+  <div id="payment-modal" class="modal">
+   <div class="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
+    <h3 class="text-xl font-bold mb-4">Finalizar Pedido</h3>
+    <div class="mb-4">
+     <p class="text-lg font-semibold">Total: R$ <span id="payment-total">0,00</span></p>
+    </div>
+    <div class="mb-4"><label class="block text-sm font-medium mb-2">Forma de Pagamento:</label>
+     <div class="space-y-2"><label class="flex items-center"> <input type="radio" name="payment-method" value="pix" class="mr-2"> PIX </label> <label class="flex items-center"> <input type="radio" name="payment-method" value="debit" class="mr-2"> Cartão de Débito </label> <label class="flex items-center"> <input type="radio" name="payment-method" value="credit" class="mr-2"> Cartão de Crédito </label>
+     </div>
+    </div>
+    <div id="pix-info" class="mb-4 hidden">
+     <p class="text-sm text-gray-600">Chave PIX:</p>
+     <p id="pix-key-display" class="font-mono bg-gray-100 p-2 rounded text-sm"></p>
+    </div>
+    <div class="flex gap-2"><button id="confirm-payment" class="flex-1 bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-lg"> Confirmar Pedido </button> <button id="cancel-payment" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded-lg"> Cancelar </button>
+    </div>
+   </div>
+  </div>
+  <main class="min-h-full"><!-- Header -->
+   <header class="gradient-bg text-white py-6 px-4">
+    <div class="max-w-6xl mx-auto">
+     <div class="flex items-center justify-between">
+      <div>
+       <h1 id="store-title" class="text-3xl font-bold">Super Mix</h1>
+       <p class="text-white/90">Supermercado Online</p>
+      </div>
+      <div class="flex items-center gap-4"><button id="whatsapp-contact" class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg flex items-center gap-2">
+        <svg class="w-5 h-5" fill="currentColor" viewbox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.890-5.335 11.893-11.893A11.821 11.821 0 0020.465 3.516" />
+        </svg> Contato </button>
+       <div class="relative"><button id="cart-toggle" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg flex items-center gap-2">
+         <svg class="w-5 h-5" fill="currentColor" viewbox="0 0 24 24"><path d="M7 4V2C7 1.45 7.45 1 8 1H16C16.55 1 17 1.45 17 2V4H20C20.55 4 21 4.45 21 5S20.55 6 20 6H19V19C19 20.1 18.1 21 17 21H7C5.9 21 5 20.1 5 19V6H4C3.45 6 3 5.55 3 5S3.45 4 4 4H7ZM9 3V4H15V3H9ZM7 6V19H17V6H7Z" />
+         </svg> Carrinho (<span id="cart-count">0</span>) </button>
+       </div>
+      </div>
+     </div>
+    </div>
+   </header><!-- Products Section -->
+   <section class="py-8 px-4">
+    <div class="max-w-6xl mx-auto">
+     <h2 class="text-2xl font-bold text-gray-800 mb-6">Produtos Disponíveis</h2><!-- Product Categories -->
+     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="products-grid"><!-- Products will be dynamically generated -->
+     </div>
+    </div>
+   </section><!-- Cart Section -->
+   <section id="cart-section" class="hidden bg-white border-t-2 border-gray-200 py-6 px-4">
+    <div class="max-w-6xl mx-auto">
+     <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xl font-bold text-gray-800">Seu Carrinho</h3><button id="clear-cart" class="text-red-500 hover:text-red-700 text-sm"> Limpar Carrinho </button>
+     </div>
+     <div id="cart-items" class="space-y-3 mb-4"><!-- Cart items will be dynamically generated -->
+     </div>
+     <div class="border-t pt-4">
+      <div class="flex justify-between items-center mb-4"><span class="text-xl font-bold">Total: R$ <span id="cart-total">0,00</span></span> <button id="checkout-btn" class="bg-green-500 hover:bg-green-600 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"> Finalizar Pedido </button>
+      </div>
+     </div>
+    </div>
+   </section>
+  </main><!-- Footer -->
+  <footer class="bg-gray-800 text-white py-6 px-4">
+   <div class="max-w-6xl mx-auto text-center">
+    <p id="footer-text">© 2024 Super Mix - Todos os direitos reservados</p>
+   </div>
+  </footer>
+  <script>
+        const defaultConfig = {
+            store_title: "Super Mix",
+            whatsapp_number: "991534483",
+            pix_key: "Digite sua chave PIX",
+            footer_text: "© 2024 Super Mix - Todos os direitos reservados"
+        };
+
+        // Product data with default prices
+        const products = [
+            { id: 'feijao', name: 'Feijão', price: 8.50, emoji: '🫘', category: 'Grãos' },
+            { id: 'arroz', name: 'Arroz', price: 6.90, emoji: '🍚', category: 'Grãos' },
+            { id: 'macarrao', name: 'Macarrão', price: 4.50, emoji: '🍝', category: 'Massas' },
+            { id: 'farinha', name: 'Farinha', price: 3.80, emoji: '🌾', category: 'Farinhas' },
+            { id: 'cafe', name: 'Café', price: 12.90, emoji: '☕', category: 'Bebidas' },
+            { id: 'leite', name: 'Leite', price: 5.20, emoji: '🥛', category: 'Laticínios' },
+            { id: 'acucar', name: 'Açúcar', price: 4.90, emoji: '🍯', category: 'Doces' },
+            { id: 'oleo', name: 'Óleo', price: 7.80, emoji: '🫒', category: 'Óleos' },
+            { id: 'carne', name: 'Carne', price: 35.90, emoji: '🥩', category: 'Carnes' },
+            { id: 'frango', name: 'Frango', price: 18.90, emoji: '🍗', category: 'Carnes' },
+            { id: 'peixe', name: 'Peixe', price: 25.90, emoji: '🐟', category: 'Carnes' },
+            { id: 'ovos', name: 'Ovos', price: 8.90, emoji: '🥚', category: 'Laticínios' },
+            { id: 'queijo', name: 'Queijo', price: 15.90, emoji: '🧀', category: 'Laticínios' },
+            { id: 'manteiga', name: 'Manteiga', price: 9.90, emoji: '🧈', category: 'Laticínios' },
+            { id: 'pao', name: 'Pão', price: 6.50, emoji: '🍞', category: 'Padaria' },
+            { id: 'banana', name: 'Banana', price: 4.90, emoji: '🍌', category: 'Frutas' },
+            { id: 'maca', name: 'Maçã', price: 7.90, emoji: '🍎', category: 'Frutas' },
+            { id: 'laranja', name: 'Laranja', price: 5.90, emoji: '🍊', category: 'Frutas' },
+            { id: 'tomate', name: 'Tomate', price: 6.90, emoji: '🍅', category: 'Verduras' },
+            { id: 'cebola', name: 'Cebola', price: 4.90, emoji: '🧅', category: 'Verduras' },
+            { id: 'batata', name: 'Batata', price: 5.90, emoji: '🥔', category: 'Verduras' },
+            { id: 'cenoura', name: 'Cenoura', price: 4.50, emoji: '🥕', category: 'Verduras' },
+            { id: 'alface', name: 'Alface', price: 3.90, emoji: '🥬', category: 'Verduras' },
+            { id: 'sabonete', name: 'Sabonete', price: 3.50, emoji: '🧼', category: 'Higiene' },
+            { id: 'shampoo', name: 'Shampoo', price: 12.90, emoji: '🧴', category: 'Higiene' },
+            { id: 'detergente', name: 'Detergente', price: 4.90, emoji: '🧽', category: 'Limpeza' },
+            { id: 'papel', name: 'Papel Higiênico', price: 18.90, emoji: '🧻', category: 'Higiene' },
+            { id: 'refrigerante', name: 'Refrigerante', price: 6.90, emoji: '🥤', category: 'Bebidas' },
+            { id: 'agua', name: 'Água', price: 2.50, emoji: '💧', category: 'Bebidas' },
+            { id: 'biscoito', name: 'Biscoito', price: 5.90, emoji: '🍪', category: 'Doces' }
+        ];
+
+        let cart = [];
+        let currentRecordCount = 0;
+        let isLoading = false;
+
+        // Data handler for SDK
+        const dataHandler = {
+            onDataChanged(data) {
+                currentRecordCount = data.length;
+                // Update cart display if needed
+                updateCartDisplay();
+            }
+        };
+
+        async function render(config) {
+            document.getElementById('store-title').textContent = config.store_title || defaultConfig.store_title;
+            document.getElementById('footer-text').textContent = config.footer_text || defaultConfig.footer_text;
+            document.getElementById('pix-key-display').textContent = config.pix_key || defaultConfig.pix_key;
+        }
+
+        function mapToCapabilities(config) {
+            return {
+                recolorables: [
+                    {
+                        get: () => config.primary_color || "#ff6b6b",
+                        set: (value) => {
+                            config.primary_color = value;
+                            if (window.elementSdk) {
+                                window.elementSdk.setConfig({ primary_color: value });
+                            }
+                        }
+                    }
+                ],
+                borderables: [],
+                fontEditable: {
+                    get: () => config.font_family || "Inter",
+                    set: (value) => {
+                        config.font_family = value;
+                        if (window.elementSdk) {
+                            window.elementSdk.setConfig({ font_family: value });
+                        }
+                    }
+                },
+                fontSizeable: {
+                    get: () => config.font_size || 16,
+                    set: (value) => {
+                        config.font_size = value;
+                        if (window.elementSdk) {
+                            window.elementSdk.setConfig({ font_size: value });
+                        }
+                    }
+                }
+            };
+        }
+
+        function mapToEditPanelValues(config) {
+            return new Map([
+                ["store_title", config.store_title || defaultConfig.store_title],
+                ["whatsapp_number", config.whatsapp_number || defaultConfig.whatsapp_number],
+                ["pix_key", config.pix_key || defaultConfig.pix_key],
+                ["footer_text", config.footer_text || defaultConfig.footer_text]
+            ]);
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type === 'error' ? 'bg-red-500' : 'bg-green-500'} show`;
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        function showLoading(button) {
+            const originalText = button.textContent;
+            button.innerHTML = '<div class="loading-spinner"></div>';
+            button.disabled = true;
+            return originalText;
+        }
+
+        function hideLoading(button, originalText) {
+            button.textContent = originalText;
+            button.disabled = false;
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('products-grid');
+            grid.innerHTML = '';
+
+            products.forEach(product => {
+                const productCard = document.createElement('div');
+                productCard.className = 'product-card bg-white rounded-lg shadow-md p-4 border';
+                productCard.innerHTML = `
+                    <div class="text-center mb-3">
+                        <div class="text-4xl mb-2">${product.emoji}</div>
+                        <h3 class="font-semibold text-gray-800">${product.name}</h3>
+                        <p class="text-sm text-gray-500">${product.category}</p>
+                    </div>
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-lg font-bold text-green-600">R$ ${product.price.toFixed(2).replace('.', ',')}</span>
+                        <button class="edit-price-btn text-blue-500 hover:text-blue-700 text-sm" data-product-id="${product.id}">
+                            ✏️ Editar
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <button class="quantity-btn bg-gray-200 hover:bg-gray-300 w-8 h-8 rounded flex items-center justify-center" data-action="decrease" data-product-id="${product.id}">-</button>
+                        <span class="quantity-display w-12 text-center" data-product-id="${product.id}">1</span>
+                        <button class="quantity-btn bg-gray-200 hover:bg-gray-300 w-8 h-8 rounded flex items-center justify-center" data-action="increase" data-product-id="${product.id}">+</button>
+                    </div>
+                    <button class="add-to-cart-btn w-full bg-orange-500 hover:bg-orange-600 text-white py-2 px-4 rounded-lg font-semibold" data-product-id="${product.id}">
+                        Adicionar ao Carrinho
+                    </button>
+                `;
+                grid.appendChild(productCard);
+            });
+
+            // Add event listeners
+            setupProductEventListeners();
+        }
+
+        function setupProductEventListeners() {
+            // Quantity buttons
+            document.querySelectorAll('.quantity-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const productId = e.target.dataset.productId;
+                    const action = e.target.dataset.action;
+                    const display = document.querySelector(`[data-product-id="${productId}"].quantity-display`);
+                    let quantity = parseInt(display.textContent);
+
+                    if (action === 'increase') {
+                        quantity++;
+                    } else if (action === 'decrease' && quantity > 1) {
+                        quantity--;
+                    }
+
+                    display.textContent = quantity;
+                });
+            });
+
+            // Add to cart buttons
+            document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const productId = e.target.dataset.productId;
+                    const quantity = parseInt(document.querySelector(`[data-product-id="${productId}"].quantity-display`).textContent);
+                    
+                    await addToCart(productId, quantity, e.target);
+                });
+            });
+
+            // Edit price buttons
+            document.querySelectorAll('.edit-price-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const productId = e.target.dataset.productId;
+                    openPriceEditModal(productId);
+                });
+            });
+        }
+
+        async function addToCart(productId, quantity, button) {
+            if (currentRecordCount >= 999) {
+                showToast('Limite máximo de 999 itens no carrinho atingido!', 'error');
+                return;
+            }
+
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            const originalText = showLoading(button);
+
+            try {
+                const cartItem = {
+                    id: `${productId}_${Date.now()}`,
+                    product_name: product.name,
+                    quantity: quantity,
+                    price: product.price,
+                    total: product.price * quantity,
+                    timestamp: new Date().toISOString()
+                };
+
+                if (window.dataSdk) {
+                    const result = await window.dataSdk.create(cartItem);
+                    if (result.isOk) {
+                        cart.push(cartItem);
+                        updateCartDisplay();
+                        showToast(`${product.name} adicionado ao carrinho!`);
+                        
+                        // Reset quantity to 1
+                        document.querySelector(`[data-product-id="${productId}"].quantity-display`).textContent = '1';
+                    } else {
+                        showToast('Erro ao adicionar item ao carrinho', 'error');
+                    }
+                } else {
+                    cart.push(cartItem);
+                    updateCartDisplay();
+                    showToast(`${product.name} adicionado ao carrinho!`);
+                }
+            } catch (error) {
+                showToast('Erro ao adicionar item ao carrinho', 'error');
+            } finally {
+                hideLoading(button, originalText);
+            }
+        }
+
+        function updateCartDisplay() {
+            const cartCount = document.getElementById('cart-count');
+            const cartTotal = document.getElementById('cart-total');
+            const cartItems = document.getElementById('cart-items');
+            const checkoutBtn = document.getElementById('checkout-btn');
+
+            cartCount.textContent = cart.length;
+            
+            const total = cart.reduce((sum, item) => sum + item.total, 0);
+            cartTotal.textContent = total.toFixed(2).replace('.', ',');
+
+            // Update cart items display
+            cartItems.innerHTML = '';
+            cart.forEach(item => {
+                const cartItem = document.createElement('div');
+                cartItem.className = 'flex items-center justify-between bg-gray-50 p-3 rounded-lg';
+                cartItem.innerHTML = `
+                    <div class="flex-1">
+                        <h4 class="font-semibold">${item.product_name}</h4>
+                        <p class="text-sm text-gray-600">Qtd: ${item.quantity} x R$ ${item.price.toFixed(2).replace('.', ',')}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold">R$ ${item.total.toFixed(2).replace('.', ',')}</span>
+                        <button class="remove-item-btn text-red-500 hover:text-red-700" data-item-id="${item.id}">
+                            🗑️
+                        </button>
+                    </div>
+                `;
+                cartItems.appendChild(cartItem);
+            });
+
+            // Add remove item listeners
+            document.querySelectorAll('.remove-item-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const itemId = e.target.dataset.itemId;
+                    await removeFromCart(itemId, e.target);
+                });
+            });
+
+            checkoutBtn.disabled = cart.length === 0;
+        }
+
+        async function removeFromCart(itemId, button) {
+            const originalText = showLoading(button);
+            
+            try {
+                const item = cart.find(i => i.id === itemId);
+                if (!item) return;
+
+                if (window.dataSdk) {
+                    const result = await window.dataSdk.delete(item);
+                    if (result.isOk) {
+                        cart = cart.filter(i => i.id !== itemId);
+                        updateCartDisplay();
+                        showToast('Item removido do carrinho');
+                    } else {
+                        showToast('Erro ao remover item', 'error');
+                    }
+                } else {
+                    cart = cart.filter(i => i.id !== itemId);
+                    updateCartDisplay();
+                    showToast('Item removido do carrinho');
+                }
+            } catch (error) {
+                showToast('Erro ao remover item', 'error');
+            } finally {
+                hideLoading(button, originalText);
+            }
+        }
+
+        function openPriceEditModal(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            document.getElementById('edit-product-name').textContent = product.name;
+            document.getElementById('edit-price').value = product.price.toFixed(2);
+            document.getElementById('price-modal').classList.add('show');
+            
+            // Store current product ID for saving
+            document.getElementById('price-modal').dataset.productId = productId;
+        }
+
+        function setupEventListeners() {
+            // Cart toggle
+            document.getElementById('cart-toggle').addEventListener('click', () => {
+                const cartSection = document.getElementById('cart-section');
+                cartSection.classList.toggle('hidden');
+            });
+
+            // WhatsApp contact
+            document.getElementById('whatsapp-contact').addEventListener('click', () => {
+                const number = window.elementSdk ? 
+                    (window.elementSdk.config.whatsapp_number || defaultConfig.whatsapp_number) : 
+                    defaultConfig.whatsapp_number;
+                const message = encodeURIComponent('Olá! Gostaria de fazer um pedido no Super Mix.');
+                window.open(`https://wa.me/55${number}?text=${message}`, '_blank', 'noopener,noreferrer');
+            });
+
+            // Clear cart
+            document.getElementById('clear-cart').addEventListener('click', async () => {
+                if (cart.length === 0) return;
+                
+                try {
+                    if (window.dataSdk) {
+                        for (const item of cart) {
+                            await window.dataSdk.delete(item);
+                        }
+                    }
+                    cart = [];
+                    updateCartDisplay();
+                    showToast('Carrinho limpo!');
+                } catch (error) {
+                    showToast('Erro ao limpar carrinho', 'error');
+                }
+            });
+
+            // Checkout
+            document.getElementById('checkout-btn').addEventListener('click', () => {
+                if (cart.length === 0) return;
+                
+                const total = cart.reduce((sum, item) => sum + item.total, 0);
+                document.getElementById('payment-total').textContent = total.toFixed(2).replace('.', ',');
+                document.getElementById('payment-modal').classList.add('show');
+            });
+
+            // Price modal events
+            document.getElementById('save-price').addEventListener('click', () => {
+                const productId = document.getElementById('price-modal').dataset.productId;
+                const newPrice = parseFloat(document.getElementById('edit-price').value);
+                
+                if (newPrice > 0) {
+                    const product = products.find(p => p.id === productId);
+                    if (product) {
+                        product.price = newPrice;
+                        renderProducts();
+                        showToast('Preço atualizado!');
+                    }
+                }
+                
+                document.getElementById('price-modal').classList.remove('show');
+            });
+
+            document.getElementById('cancel-edit').addEventListener('click', () => {
+                document.getElementById('price-modal').classList.remove('show');
+            });
+
+            // Payment modal events
+            document.querySelectorAll('input[name="payment-method"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    const pixInfo = document.getElementById('pix-info');
+                    if (e.target.value === 'pix') {
+                        pixInfo.classList.remove('hidden');
+                    } else {
+                        pixInfo.classList.add('hidden');
+                    }
+                });
+            });
+
+            document.getElementById('confirm-payment').addEventListener('click', () => {
+                const selectedPayment = document.querySelector('input[name="payment-method"]:checked');
+                if (!selectedPayment) {
+                    showToast('Selecione uma forma de pagamento', 'error');
+                    return;
+                }
+
+                const number = window.elementSdk ? 
+                    (window.elementSdk.config.whatsapp_number || defaultConfig.whatsapp_number) : 
+                    defaultConfig.whatsapp_number;
+                
+                let orderText = 'PEDIDO SUPER MIX\n\n';
+                cart.forEach(item => {
+                    orderText += `${item.product_name} - Qtd: ${item.quantity} - R$ ${item.total.toFixed(2).replace('.', ',')}\n`;
+                });
+                
+                const total = cart.reduce((sum, item) => sum + item.total, 0);
+                orderText += `\nTOTAL: R$ ${total.toFixed(2).replace('.', ',')}\n`;
+                orderText += `Forma de pagamento: ${selectedPayment.value.toUpperCase()}`;
+                
+                if (selectedPayment.value === 'pix') {
+                    const pixKey = window.elementSdk ? 
+                        (window.elementSdk.config.pix_key || defaultConfig.pix_key) : 
+                        defaultConfig.pix_key;
+                    orderText += `\nChave PIX: ${pixKey}`;
+                }
+
+                const message = encodeURIComponent(orderText);
+                window.open(`https://wa.me/55${number}?text=${message}`, '_blank', 'noopener,noreferrer');
+                
+                document.getElementById('payment-modal').classList.remove('show');
+                showToast('Pedido enviado via WhatsApp!');
+            });
+
+            document.getElementById('cancel-payment').addEventListener('click', () => {
+                document.getElementById('payment-modal').classList.remove('show');
+            });
+
+            // Close modals when clicking outside
+            document.querySelectorAll('.modal').forEach(modal => {
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) {
+                        modal.classList.remove('show');
+                    }
+                });
+            });
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', async () => {
+            renderProducts();
+            setupEventListeners();
+            updateCartDisplay();
+
+            // Initialize Data SDK
+            if (window.dataSdk) {
+                const initResult = await window.dataSdk.init(dataHandler);
+                if (!initResult.isOk) {
+                    console.error("Failed to initialize data SDK");
+                }
+            }
+
+            // Initialize Element SDK
+            if (window.elementSdk) {
+                window.elementSdk.init({
+                    defaultConfig,
+                    render,
+                    mapToCapabilities,
+                    mapToEditPanelValues
+                });
+            }
+        });
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'992447353313d575',t:'MTc2MTA4NjY1MS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
